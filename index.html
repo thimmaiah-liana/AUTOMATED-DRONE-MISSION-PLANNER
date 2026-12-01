@@ -3,10 +3,10 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Mission Checkup</title>
+  <title>WAYPATH</title>
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="">
   <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;600;700;800&family=JetBrains+Mono:wght@500;600&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
@@ -15,18 +15,11 @@
     <div class="header-inner">
       <div class="header-brand">
         <svg class="brand-icon" viewBox="0 0 28 28" fill="none" aria-hidden="true">
-          <line x1="14" y1="14" x2="5"  y2="5"  stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
-          <line x1="14" y1="14" x2="23" y2="5"  stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
-          <line x1="14" y1="14" x2="5"  y2="23" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
-          <line x1="14" y1="14" x2="23" y2="23" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
-          <circle cx="4"  cy="4"  r="3.5" stroke="currentColor" stroke-width="1.5"/>
-          <circle cx="24" cy="4"  r="3.5" stroke="currentColor" stroke-width="1.5"/>
-          <circle cx="4"  cy="24" r="3.5" stroke="currentColor" stroke-width="1.5"/>
-          <circle cx="24" cy="24" r="3.5" stroke="currentColor" stroke-width="1.5"/>
-          <rect x="11" y="11" width="6" height="6" rx="1.5" fill="currentColor"/>
+          <path d="M14 2C9.6 2 6 5.6 6 10c0 6.6 8 16 8 16s8-9.4 8-16c0-4.4-3.6-8-8-8z" stroke="currentColor" stroke-width="1.5" fill="rgba(192,97,43,.12)"/>
+          <path d="M11 10l2.5 2.5L17.5 8" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
         </svg>
         <div class="brand-text">
-          <span class="brand-name">Mission Checkup</span>
+          <span class="brand-name">WAYPATH</span>
           <span class="brand-tagline">DJI WPML · KMZ Validator</span>
         </div>
       </div>
@@ -69,8 +62,8 @@
   </main>
 
   <footer class="site-footer">
-    <span>No telemetry · no analytics · no external calls except OpenStreetMap tile data</span>
-    <span>Map tiles &copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap contributors</a></span>
+    <span>No telemetry · no analytics · no external calls except map tile data</span>
+    <span>Tiles &copy; <a href="https://www.esri.com/" target="_blank" rel="noopener noreferrer">Esri</a> World Imagery</span>
   </footer>
 
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"
