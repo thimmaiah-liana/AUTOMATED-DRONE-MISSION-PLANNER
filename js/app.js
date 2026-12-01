@@ -207,12 +207,12 @@ function runDiagnostics(templateKml, waylinesWpml) {
   // ---- Finish action ----
   const fa = getTagValue(waylinesWpml, 'wpml:finishAction') ||
              getTagValue(templateKml,  'wpml:finishAction') || 'unknown';
-  findings.push({
-    sev: fa === 'noAction' ? 'warning' : 'info',
-    msg: fa === 'noAction'
-      ? `Finish action: noAction — no automatic return-to-home is configured! The drone will hover in place after the last waypoint.`
-      : `Finish action: ${fa}`,
-  });
+  if (fa !== 'goHome') {
+    findings.push({
+      sev: 'warning',
+      msg: `Finish action: ${fa} — expected goHome (RTH). The drone will not automatically return after the last waypoint.`,
+    });
+  }
 
   // ---- Waypoint count consistency ----
   if (tplMarks.length > 0 && tplMarks.length !== marks.length) {
