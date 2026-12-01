@@ -544,6 +544,11 @@ code {
   flex-wrap: wrap;
 }
 
+.fix-section--height {
+  flex-direction: column;
+  align-items: flex-start;
+}
+
 .fix-description {
   flex: 1;
   min-width: 200px;
@@ -593,6 +598,62 @@ code {
   color: var(--ok);
   border: 1px solid rgba(74,222,128,.2);
   box-shadow: none;
+}
+
+/* Accent-colored fix button (finish action, height edit) */
+.btn-fix--accent {
+  background: var(--accent);
+  color: rgba(255,255,255,.95);
+  box-shadow: 0 0 24px var(--accent-glow);
+}
+
+.btn-fix--accent:hover:not(:disabled) {
+  background: var(--accent-hi);
+  box-shadow: 0 0 32px rgba(192,97,43,.35);
+}
+
+.btn-fix--accent.btn-done {
+  background: var(--surface-raised);
+  color: var(--accent);
+  border: 1px solid rgba(192,97,43,.25);
+  box-shadow: none;
+}
+
+/* Height edit row */
+.fix-section--height .fix-description { margin-bottom: 10px; }
+
+.height-edit-controls {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.height-input {
+  width: 88px;
+  padding: 9px 12px;
+  background: var(--surface-raised);
+  border: 1px solid var(--border-mid);
+  border-radius: var(--r-md);
+  color: var(--t1);
+  font-family: 'JetBrains Mono', monospace;
+  font-size: .95rem;
+  font-weight: 500;
+  text-align: center;
+  -moz-appearance: textfield;
+  appearance: textfield;
+  transition: border-color .15s;
+}
+
+.height-input::-webkit-inner-spin-button,
+.height-input::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+
+.height-input:focus { outline: none; border-color: var(--accent); }
+
+.height-unit {
+  font-size: .82rem;
+  color: var(--t2);
+  white-space: nowrap;
 }
 
 /* =====================================================================

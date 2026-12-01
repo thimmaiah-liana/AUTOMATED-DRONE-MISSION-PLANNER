@@ -205,12 +205,14 @@ function runDiagnostics(templateKml, waylinesWpml) {
   }
 
   // ---- Finish action ----
-  const fa = getTagValue(waylinesWpml, 'wpml:finishAction') ||
-             getTagValue(templateKml,  'wpml:finishAction') || 'unknown';
-  if (fa !== 'goHome') {
+  const rawFinishAction = getTagValue(waylinesWpml, 'wpml:finishAction') ||
+                          getTagValue(templateKml,  'wpml:finishAction') || 'unknown';
+  const finishActionBad = rawFinishAction !== 'goHome';
+  if (finishActionBad) {
     findings.push({
       sev: 'warning',
-      msg: `Finish action: ${fa} — expected goHome (RTH). The drone will not automatically return after the last waypoint.`,
+      msg: `Finish action: "${rawFinishAction}" — the drone will not auto-return after the last waypoint. Expected goHome (RTH).`,
+      isFinishAction: true,
     });
   }
 
@@ -224,7 +226,7 @@ function runDiagnostics(templateKml, waylinesWpml) {
     findings.push({ sev: 'info', msg: `Total waypoints: ${marks.length}` });
   }
 
-  return { findings, marks, bugDetected, modeSpeed, effectiveOldSpeed };
+  return { findings, marks, bugDetected, modeSpeed, effectiveOldSpeed, finishActionBad, rawFinishAction };
 }
 
 // =====================================================================
@@ -274,6 +276,22 @@ function applySpeedFix(templateKml, waylinesWpml, newSpeed) {
   const fixedTpl = replaceMissionTag(templateKml,  'wpml:globalTransitionalSpeed', s);
   let   fixedWpl = replaceMissionTag(waylinesWpml, 'wpml:globalTransitionalSpeed', s);
   fixedWpl       = replaceMissionTag(fixedWpl,     'wpml:autoFlightSpeed',         s);
+  return { fixedTpl, fixedWpl };
+}
+
+function applyFinishActionFix(templateKml, waylinesWpml) {
+  const fixedTpl = replaceMissionTag(templateKml,  'wpml:finishAction', 'goHome');
+  const fixedWpl = replaceMissionTag(waylinesWpml, 'wpml:finishAction', 'goHome');
+  return { fixedTpl, fixedWpl };
+}
+
+function applyHeightEdit(templateKml, waylinesWpml, newHeightM) {
+  const h = String(newHeightM);
+  const reTag = /<wpml:executeHeight>[^<]*<\/wpml:executeHeight>/g;
+  let fixedWpl = waylinesWpml.replace(reTag, `<wpml:executeHeight>${h}</wpml:executeHeight>`);
+  fixedWpl     = replaceMissionTag(fixedWpl, 'wpml:globalHeight', h);
+  let fixedTpl = templateKml.replace(reTag, `<wpml:executeHeight>${h}</wpml:executeHeight>`);
+  fixedTpl     = replaceMissionTag(fixedTpl, 'wpml:globalHeight', h);
   return { fixedTpl, fixedWpl };
 }
 
@@ -491,17 +509,25 @@ async function processFile(file) {
   ]);
 
   // 4. Run diagnostics
-  const { findings, marks, bugDetected, modeSpeed, effectiveOldSpeed } =
+  const { findings, marks, bugDetected, modeSpeed, effectiveOldSpeed, finishActionBad, rawFinishAction } =
     runDiagnostics(templateKml, waylinesWpml);
 
   const correctedSpeed = bugDetected ? modeSpeed : effectiveOldSpeed;
   const stats = computeStats(marks, correctedSpeed, bugDetected ? effectiveOldSpeed : null);
 
   // 5. Build card body HTML
-  const mapDivId = `map-${id}`;
-  const fixBtnId = `fix-btn-${id}`;
+  const mapDivId   = `map-${id}`;
+  const fixBtnId   = `fix-btn-${id}`;
+  const faBtnId    = `fa-btn-${id}`;
+  const hInputId   = `h-input-${id}`;
+  const hBtnId     = `h-btn-${id}`;
 
-  const fixHtml = bugDetected ? `
+  // Default height for the editor input
+  const defaultH = stats.hMin != null
+    ? (stats.hConst ? stats.hMin : Math.round(stats.hAvg))
+    : 50;
+
+  const speedFixHtml = bugDetected ? `
     <div class="fix-section">
       <p class="fix-description">
         <strong>${effectiveOldSpeed} m/s → ${modeSpeed} m/s</strong> &nbsp;—&nbsp;
@@ -512,9 +538,43 @@ async function processFile(file) {
         <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
           <path d="M8 2v8M4 7l4 4 4-4M2 13h12"/>
         </svg>
-        Fix &amp; Download
+        Fix Speed &amp; Download
       </button>
     </div>` : '';
+
+  const faFixHtml = finishActionBad ? `
+    <div class="fix-section">
+      <p class="fix-description">
+        <strong>Finish action is "${escHtml(rawFinishAction)}"</strong> &nbsp;—&nbsp;
+        Sets <code>finishAction</code> to <code>goHome</code> so the drone returns home automatically.
+      </p>
+      <button class="btn-fix btn-fix--accent" id="${escHtml(faBtnId)}">
+        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M8 14V8M5 11l3-3 3 3"/><path d="M2 14h12"/>
+          <circle cx="8" cy="4" r="1.5" fill="currentColor" stroke="none"/>
+        </svg>
+        Fix Finish Action &amp; Download
+      </button>
+    </div>` : '';
+
+  const heightEditHtml = `
+    <div class="fix-section fix-section--height">
+      <p class="fix-description">
+        <strong>Edit flight height</strong> &nbsp;—&nbsp;
+        Overwrites all <code>executeHeight</code> and <code>globalHeight</code> values in the KMZ.
+      </p>
+      <div class="height-edit-controls">
+        <input type="number" class="height-input" id="${escHtml(hInputId)}"
+               value="${defaultH}" min="1" max="500" step="0.5">
+        <span class="height-unit">m AGL</span>
+        <button class="btn-fix btn-fix--accent" id="${escHtml(hBtnId)}">
+          <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M8 2v8M4 7l4 4 4-4M2 13h12"/>
+          </svg>
+          Set Height &amp; Download
+        </button>
+      </div>
+    </div>`;
 
   document.querySelector(`#card-${id} .card-body`).innerHTML = `
     ${renderStats(stats)}
@@ -525,7 +585,9 @@ async function processFile(file) {
       <p class="findings-label">Diagnostics</p>
       ${renderFindings(findings)}
     </div>
-    ${fixHtml}`;
+    ${speedFixHtml}
+    ${faFixHtml}
+    ${heightEditHtml}`;
 
   // 6. Update status badge
   const statusEl = document.querySelector(`#card-${id} .card-status`);
@@ -541,50 +603,94 @@ async function processFile(file) {
   // 7. Init map (deferred so the DOM has rendered)
   setTimeout(() => initMap(mapDivId, marks), 0);
 
-  // 8. Wire up fix button
+  // Helper: clone the zip with two replaced text files and trigger download
+  async function downloadFixedKmz(fixedTpl, fixedWpl, suffix) {
+    const outZip = new JSZip();
+    const fileBuffers = [];
+    zip.forEach((relPath, entry) => {
+      if (relPath !== 'wpmz/template.kml' && relPath !== 'wpmz/waylines.wpml') {
+        fileBuffers.push(entry.async('uint8array').then(data => ({ relPath, data })));
+      }
+    });
+    const others = await Promise.all(fileBuffers);
+    others.forEach(({ relPath, data }) => outZip.file(relPath, data));
+    outZip.file('wpmz/template.kml',  fixedTpl);
+    outZip.file('wpmz/waylines.wpml', fixedWpl);
+    const blob = await outZip.generateAsync({ type: 'blob', compression: 'DEFLATE' });
+    const baseName = file.name.replace(/\.kmz$/i, '');
+    const a = document.createElement('a');
+    a.href     = URL.createObjectURL(blob);
+    a.download = `${baseName}-${suffix}.kmz`;
+    a.click();
+    URL.revokeObjectURL(a.href);
+  }
+
+  // 8a. Wire up speed fix button
   if (bugDetected) {
     document.getElementById(fixBtnId).addEventListener('click', async () => {
       const btn = document.getElementById(fixBtnId);
       btn.disabled  = true;
       btn.innerHTML = 'Generating…';
-
       try {
         const { fixedTpl, fixedWpl } = applySpeedFix(templateKml, waylinesWpml, modeSpeed);
-
-        // Clone original zip, replacing only the two changed files
-        const outZip = new JSZip();
-
-        const fileBuffers = [];
-        zip.forEach((relPath, entry) => {
-          if (relPath !== 'wpmz/template.kml' && relPath !== 'wpmz/waylines.wpml') {
-            fileBuffers.push(
-              entry.async('uint8array').then(data => ({ relPath, data }))
-            );
-          }
-        });
-        const others = await Promise.all(fileBuffers);
-        others.forEach(({ relPath, data }) => outZip.file(relPath, data));
-        outZip.file('wpmz/template.kml',  fixedTpl);
-        outZip.file('wpmz/waylines.wpml', fixedWpl);
-
-        const blob = await outZip.generateAsync({ type: 'blob', compression: 'DEFLATE' });
-
-        const baseName = file.name.replace(/\.kmz$/i, '');
-        const a = document.createElement('a');
-        a.href     = URL.createObjectURL(blob);
-        a.download = `${baseName}-speed-fixed.kmz`;
-        a.click();
-        URL.revokeObjectURL(a.href);
-
+        await downloadFixedKmz(fixedTpl, fixedWpl, 'speed-fixed');
         btn.innerHTML = '✓ Downloaded';
         btn.classList.add('btn-done');
       } catch (e) {
         btn.disabled  = false;
-        btn.innerHTML = 'Fix &amp; Download';
+        btn.innerHTML = 'Fix Speed &amp; Download';
         alert(`Fix failed: ${e.message}`);
       }
     });
   }
+
+  // 8b. Wire up finish action fix button
+  if (finishActionBad) {
+    document.getElementById(faBtnId).addEventListener('click', async () => {
+      const btn = document.getElementById(faBtnId);
+      btn.disabled  = true;
+      btn.innerHTML = 'Generating…';
+      try {
+        const { fixedTpl, fixedWpl } = applyFinishActionFix(templateKml, waylinesWpml);
+        await downloadFixedKmz(fixedTpl, fixedWpl, 'rth-fixed');
+        btn.innerHTML = '✓ Downloaded';
+        btn.classList.add('btn-done');
+      } catch (e) {
+        btn.disabled  = false;
+        btn.innerHTML = 'Fix Finish Action &amp; Download';
+        alert(`Fix failed: ${e.message}`);
+      }
+    });
+  }
+
+  // 8c. Wire up height edit button
+  document.getElementById(hBtnId).addEventListener('click', async () => {
+    const btn   = document.getElementById(hBtnId);
+    const input = document.getElementById(hInputId);
+    const newH  = parseFloat(input.value);
+    if (!newH || newH < 1 || newH > 500) {
+      input.style.borderColor = 'var(--err)';
+      return;
+    }
+    input.style.borderColor = '';
+    btn.disabled  = true;
+    btn.innerHTML = 'Generating…';
+    try {
+      const { fixedTpl, fixedWpl } = applyHeightEdit(templateKml, waylinesWpml, newH);
+      await downloadFixedKmz(fixedTpl, fixedWpl, `height-${newH}m`);
+      btn.innerHTML = '✓ Downloaded';
+      btn.classList.add('btn-done');
+      setTimeout(() => {
+        btn.disabled  = false;
+        btn.innerHTML = 'Set Height &amp; Download';
+        btn.classList.remove('btn-done');
+      }, 2500);
+    } catch (e) {
+      btn.disabled  = false;
+      btn.innerHTML = 'Set Height &amp; Download';
+      alert(`Height edit failed: ${e.message}`);
+    }
+  });
 }
 
 // =====================================================================
