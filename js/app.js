@@ -299,12 +299,10 @@ function initMap(mapDivId, marks) {
 
   const map = L.map(mapDivId);
 
-  // OpenStreetMap tiles — free, no key needed.
-  // To switch to a different basemap (e.g. aerial/satellite imagery), replace the
-  // tileLayer URL and attribution string below, then rebuild. Some providers require
-  // an API key; check their terms before deploying.
-  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-    attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank">OpenStreetMap</a> contributors',
+  // BASEMAP — Esri World Imagery satellite tiles (free, no API key required).
+  // To switch basemap, replace the tileLayer URL and attribution below.
+  L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
+    attribution: 'Tiles &copy; Esri &mdash; Source: Esri, USDA, USGS, AEX, GeoEye, Getmapping, Aerogrid, IGN, IGP, UPR-EGP, and the GIS User Community',
     maxZoom: 19,
   }).addTo(map);
 
