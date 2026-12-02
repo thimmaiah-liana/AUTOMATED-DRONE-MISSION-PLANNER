@@ -107,7 +107,6 @@ function runDiagnostics(templateKml, waylinesWpml) {
   // ---- Speed bug detection ----
   const globalSpeedWpl = parseFloat(getTagValue(waylinesWpml, 'wpml:globalTransitionalSpeed') || '0');
   const autoSpeed      = parseFloat(getTagValue(waylinesWpml, 'wpml:autoFlightSpeed')         || '0');
-  const globalSpeedTpl = parseFloat(getTagValue(templateKml,  'wpml:globalTransitionalSpeed') || '0');
 
   const wpSpeeds = marks.map(p => p.speed).filter(s => s != null);
   let modeSpeed    = null;
@@ -141,7 +140,7 @@ function runDiagnostics(templateKml, waylinesWpml) {
     } else {
       findings.push({
         sev: 'info',
-        msg: `Mission-level speed (${globalSpeedWpl} m/s) matches waypoint speed. No speed fix needed.`,
+        msg: `Mission-level speed (${effectiveOldSpeed} m/s) matches waypoint speed. No speed fix needed.`,
       });
     }
   }
@@ -280,9 +279,20 @@ function applySpeedFix(templateKml, waylinesWpml, newSpeed) {
 }
 
 function applyFinishActionFix(templateKml, waylinesWpml) {
-  const fixedTpl = replaceMissionTag(templateKml,  'wpml:finishAction', 'goHome');
-  const fixedWpl = replaceMissionTag(waylinesWpml, 'wpml:finishAction', 'goHome');
-  return { fixedTpl, fixedWpl };
+  function insertOrReplace(xml, value) {
+    if (getTagValue(xml, 'wpml:finishAction') !== null) {
+      return replaceMissionTag(xml, 'wpml:finishAction', value);
+    }
+    // Insert into <wpml:missionConfig> block when tag is absent
+    return xml.replace(
+      /<\/wpml:missionConfig>/,
+      `  <wpml:finishAction>${value}</wpml:finishAction>\n</wpml:missionConfig>`
+    );
+  }
+  return {
+    fixedTpl: insertOrReplace(templateKml,  'goHome'),
+    fixedWpl: insertOrReplace(waylinesWpml, 'goHome'),
+  };
 }
 
 function applyHeightEdit(templateKml, waylinesWpml, newHeightM) {
@@ -325,7 +335,7 @@ function initMap(mapDivId, marks) {
   }).addTo(map);
 
   const latlngs = valid.map(p => [p.lat, p.lon]);
-  L.polyline(latlngs, { color: '#38bdf8', weight: 2, opacity: 0.75 }).addTo(map);
+  L.polyline(latlngs, { color: '#fbbf24', weight: 2, opacity: 0.8 }).addTo(map);
 
   // Thin markers for large missions to avoid clutter
   const MAX_MARKERS = 150;
@@ -336,7 +346,7 @@ function initMap(mapDivId, marks) {
     const isLast  = i === valid.length - 1;
     if (!isFirst && !isLast && i % step !== 0) return;
 
-    const color = isFirst ? '#4ade80' : isLast ? '#f87171' : '#38bdf8';
+    const color = isFirst ? '#4ade80' : isLast ? '#f87171' : '#fbbf24';
     const size  = (isFirst || isLast) ? 12 : 7;
     const title = isFirst ? 'Start' : isLast ? 'End' : `WP #${p.index}`;
 
@@ -477,6 +487,43 @@ function setCardError(id, msg) {
 }
 
 // =====================================================================
+// SHARED HELPERS
+// =====================================================================
+
+async function downloadFixedKmz(zip, file, fixedTpl, fixedWpl, suffix) {
+  const outZip = new JSZip();
+  const fileBuffers = [];
+  zip.forEach((relPath, entry) => {
+    if (relPath !== 'wpmz/template.kml' && relPath !== 'wpmz/waylines.wpml') {
+      fileBuffers.push(entry.async('uint8array').then(data => ({ relPath, data })));
+    }
+  });
+  const others = await Promise.all(fileBuffers);
+  others.forEach(({ relPath, data }) => outZip.file(relPath, data));
+  outZip.file('wpmz/template.kml',  fixedTpl);
+  outZip.file('wpmz/waylines.wpml', fixedWpl);
+  const blob = await outZip.generateAsync({ type: 'blob', compression: 'DEFLATE' });
+  const baseName = file.name.replace(/\.kmz$/i, '');
+  const a = document.createElement('a');
+  a.href     = URL.createObjectURL(blob);
+  a.download = `${baseName}-${suffix}.kmz`;
+  a.click();
+  URL.revokeObjectURL(a.href);
+}
+
+function showFixError(section, msg) {
+  let el = section.querySelector('.fix-err-msg');
+  if (!el) {
+    el = document.createElement('p');
+    el.className = 'fix-err-msg';
+    el.style.cssText = 'font-size:.8rem;color:var(--err);margin-top:8px;flex-basis:100%;margin-bottom:0';
+    section.appendChild(el);
+  }
+  el.textContent = msg;
+  setTimeout(() => { if (el.parentNode) el.remove(); }, 6000);
+}
+
+// =====================================================================
 // MAIN FILE PROCESSOR
 // =====================================================================
 
@@ -519,6 +566,7 @@ async function processFile(file) {
   const mapDivId   = `map-${id}`;
   const fixBtnId   = `fix-btn-${id}`;
   const faBtnId    = `fa-btn-${id}`;
+  const allBtnId   = `all-btn-${id}`;
   const hInputId   = `h-input-${id}`;
   const hBtnId     = `h-btn-${id}`;
 
@@ -576,6 +624,20 @@ async function processFile(file) {
       </div>
     </div>`;
 
+  const applyAllHtml = (bugDetected && finishActionBad) ? `
+    <div class="fix-section fix-section--all">
+      <p class="fix-description">
+        <strong>2 issues detected</strong> &nbsp;—&nbsp;
+        Fix both the speed bug and the finish action in one download.
+      </p>
+      <button class="btn-fix" id="${escHtml(allBtnId)}">
+        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M8 2v8M4 7l4 4 4-4M2 13h12"/>
+        </svg>
+        Fix All &amp; Download
+      </button>
+    </div>` : '';
+
   document.querySelector(`#card-${id} .card-body`).innerHTML = `
     ${renderStats(stats)}
     <div class="map-wrap">
@@ -585,17 +647,19 @@ async function processFile(file) {
       <p class="findings-label">Diagnostics</p>
       ${renderFindings(findings)}
     </div>
+    ${applyAllHtml}
     ${speedFixHtml}
     ${faFixHtml}
     ${heightEditHtml}`;
 
   // 6. Update status badge
-  const statusEl = document.querySelector(`#card-${id} .card-status`);
-  if (bugDetected) {
+  const statusEl   = document.querySelector(`#card-${id} .card-status`);
+  const hasErrors  = findings.some(f => f.sev === 'error');
+  const hasFixable = bugDetected || finishActionBad;
+  if (hasFixable) {
     statusEl.textContent = 'Fix available';
     statusEl.className   = 'card-status status-warn';
   } else {
-    const hasErrors = findings.some(f => f.sev === 'error');
     statusEl.textContent = hasErrors ? 'Issues found' : 'OK';
     statusEl.className   = `card-status ${hasErrors ? 'status-error' : 'status-ok'}`;
   }
@@ -603,29 +667,28 @@ async function processFile(file) {
   // 7. Init map (deferred so the DOM has rendered)
   setTimeout(() => initMap(mapDivId, marks), 0);
 
-  // Helper: clone the zip with two replaced text files and trigger download
-  async function downloadFixedKmz(fixedTpl, fixedWpl, suffix) {
-    const outZip = new JSZip();
-    const fileBuffers = [];
-    zip.forEach((relPath, entry) => {
-      if (relPath !== 'wpmz/template.kml' && relPath !== 'wpmz/waylines.wpml') {
-        fileBuffers.push(entry.async('uint8array').then(data => ({ relPath, data })));
+  // 8a. Wire up apply-all button (shown when both speed bug + bad finish action detected)
+  if (bugDetected && finishActionBad) {
+    document.getElementById(allBtnId).addEventListener('click', async () => {
+      const btn = document.getElementById(allBtnId);
+      btn.disabled  = true;
+      btn.innerHTML = 'Generating…';
+      try {
+        let { fixedTpl, fixedWpl } = applySpeedFix(templateKml, waylinesWpml, modeSpeed);
+        const fa = applyFinishActionFix(fixedTpl, fixedWpl);
+        fixedTpl = fa.fixedTpl; fixedWpl = fa.fixedWpl;
+        await downloadFixedKmz(zip, file, fixedTpl, fixedWpl, 'all-fixed');
+        btn.innerHTML = '✓ Downloaded';
+        btn.classList.add('btn-done');
+      } catch (e) {
+        btn.disabled  = false;
+        btn.innerHTML = 'Fix All &amp; Download';
+        showFixError(btn.closest('.fix-section'), e.message);
       }
     });
-    const others = await Promise.all(fileBuffers);
-    others.forEach(({ relPath, data }) => outZip.file(relPath, data));
-    outZip.file('wpmz/template.kml',  fixedTpl);
-    outZip.file('wpmz/waylines.wpml', fixedWpl);
-    const blob = await outZip.generateAsync({ type: 'blob', compression: 'DEFLATE' });
-    const baseName = file.name.replace(/\.kmz$/i, '');
-    const a = document.createElement('a');
-    a.href     = URL.createObjectURL(blob);
-    a.download = `${baseName}-${suffix}.kmz`;
-    a.click();
-    URL.revokeObjectURL(a.href);
   }
 
-  // 8a. Wire up speed fix button
+  // 8b. Wire up speed fix button
   if (bugDetected) {
     document.getElementById(fixBtnId).addEventListener('click', async () => {
       const btn = document.getElementById(fixBtnId);
@@ -633,18 +696,18 @@ async function processFile(file) {
       btn.innerHTML = 'Generating…';
       try {
         const { fixedTpl, fixedWpl } = applySpeedFix(templateKml, waylinesWpml, modeSpeed);
-        await downloadFixedKmz(fixedTpl, fixedWpl, 'speed-fixed');
+        await downloadFixedKmz(zip, file, fixedTpl, fixedWpl, 'speed-fixed');
         btn.innerHTML = '✓ Downloaded';
         btn.classList.add('btn-done');
       } catch (e) {
         btn.disabled  = false;
         btn.innerHTML = 'Fix Speed &amp; Download';
-        alert(`Fix failed: ${e.message}`);
+        showFixError(btn.closest('.fix-section'), e.message);
       }
     });
   }
 
-  // 8b. Wire up finish action fix button
+  // 8c. Wire up finish action fix button
   if (finishActionBad) {
     document.getElementById(faBtnId).addEventListener('click', async () => {
       const btn = document.getElementById(faBtnId);
@@ -652,18 +715,18 @@ async function processFile(file) {
       btn.innerHTML = 'Generating…';
       try {
         const { fixedTpl, fixedWpl } = applyFinishActionFix(templateKml, waylinesWpml);
-        await downloadFixedKmz(fixedTpl, fixedWpl, 'rth-fixed');
+        await downloadFixedKmz(zip, file, fixedTpl, fixedWpl, 'rth-fixed');
         btn.innerHTML = '✓ Downloaded';
         btn.classList.add('btn-done');
       } catch (e) {
         btn.disabled  = false;
         btn.innerHTML = 'Fix Finish Action &amp; Download';
-        alert(`Fix failed: ${e.message}`);
+        showFixError(btn.closest('.fix-section'), e.message);
       }
     });
   }
 
-  // 8c. Wire up height edit button
+  // 8d. Wire up height edit button
   document.getElementById(hBtnId).addEventListener('click', async () => {
     const btn   = document.getElementById(hBtnId);
     const input = document.getElementById(hInputId);
@@ -677,7 +740,7 @@ async function processFile(file) {
     btn.innerHTML = 'Generating…';
     try {
       const { fixedTpl, fixedWpl } = applyHeightEdit(templateKml, waylinesWpml, newH);
-      await downloadFixedKmz(fixedTpl, fixedWpl, `height-${newH}m`);
+      await downloadFixedKmz(zip, file, fixedTpl, fixedWpl, `height-${newH}m`);
       btn.innerHTML = '✓ Downloaded';
       btn.classList.add('btn-done');
       setTimeout(() => {
@@ -688,7 +751,7 @@ async function processFile(file) {
     } catch (e) {
       btn.disabled  = false;
       btn.innerHTML = 'Set Height &amp; Download';
-      alert(`Height edit failed: ${e.message}`);
+      showFixError(btn.closest('.fix-section'), e.message);
     }
   });
 }
