@@ -563,80 +563,60 @@ async function processFile(file) {
   const stats = computeStats(marks, correctedSpeed, bugDetected ? effectiveOldSpeed : null);
 
   // 5. Build card body HTML
-  const mapDivId   = `map-${id}`;
-  const fixBtnId   = `fix-btn-${id}`;
-  const faBtnId    = `fa-btn-${id}`;
-  const allBtnId   = `all-btn-${id}`;
-  const hInputId   = `h-input-${id}`;
-  const hBtnId     = `h-btn-${id}`;
+  const mapDivId     = `map-${id}`;
+  const speedCheckId = `speed-chk-${id}`;
+  const faCheckId    = `fa-chk-${id}`;
+  const hCheckId     = `h-chk-${id}`;
+  const hInputId     = `h-input-${id}`;
+  const dlBtnId      = `dl-btn-${id}`;
 
   // Default height for the editor input
   const defaultH = stats.hMin != null
     ? (stats.hConst ? stats.hMin : Math.round(stats.hAvg))
     : 50;
 
-  const speedFixHtml = bugDetected ? `
-    <div class="fix-section">
-      <p class="fix-description">
-        <strong>${effectiveOldSpeed} m/s → ${modeSpeed} m/s</strong> &nbsp;—&nbsp;
-        Patches <code>globalTransitionalSpeed</code> and <code>autoFlightSpeed</code>
-        in both internal KMZ files. All other data unchanged.
-      </p>
-      <button class="btn-fix" id="${escHtml(fixBtnId)}">
-        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+  const speedRowHtml = bugDetected ? `
+    <label class="fix-row">
+      <input type="checkbox" class="fix-check" id="${escHtml(speedCheckId)}" checked>
+      <span class="fix-row-body">
+        <span class="fix-row-title">Fix speed bug</span>
+        <span class="fix-row-desc"><strong>${effectiveOldSpeed} m/s → ${modeSpeed} m/s</strong> — patches <code>globalTransitionalSpeed</code> and <code>autoFlightSpeed</code></span>
+      </span>
+    </label>` : '';
+
+  const faRowHtml = finishActionBad ? `
+    <label class="fix-row">
+      <input type="checkbox" class="fix-check" id="${escHtml(faCheckId)}" checked>
+      <span class="fix-row-body">
+        <span class="fix-row-title">Fix finish action</span>
+        <span class="fix-row-desc">Currently <strong>"${escHtml(rawFinishAction)}"</strong> — sets <code>finishAction</code> to <code>goHome</code> so the drone returns home</span>
+      </span>
+    </label>` : '';
+
+  const fixPanelHtml = `
+    <div class="fix-panel">
+      <p class="fix-panel-label">Select fixes &amp; download</p>
+      ${speedRowHtml}
+      ${faRowHtml}
+      <label class="fix-row">
+        <input type="checkbox" class="fix-check" id="${escHtml(hCheckId)}">
+        <span class="fix-row-body">
+          <span class="fix-row-title">Edit flight height</span>
+          <span class="fix-row-desc">Overwrites all <code>executeHeight</code> and <code>globalHeight</code> values in the KMZ</span>
+          <span class="fix-row-height-ctrl">
+            <input type="number" class="height-input" id="${escHtml(hInputId)}"
+                   value="${defaultH}" min="1" max="500" step="0.5" disabled>
+            <span class="height-unit">m AGL</span>
+          </span>
+        </span>
+      </label>
+      <button class="btn-download-fixed" id="${escHtml(dlBtnId)}">
+        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="15" height="15" aria-hidden="true">
           <path d="M8 2v8M4 7l4 4 4-4M2 13h12"/>
         </svg>
-        Fix Speed &amp; Download
+        Download Fixed KMZ
       </button>
-    </div>` : '';
-
-  const faFixHtml = finishActionBad ? `
-    <div class="fix-section">
-      <p class="fix-description">
-        <strong>Finish action is "${escHtml(rawFinishAction)}"</strong> &nbsp;—&nbsp;
-        Sets <code>finishAction</code> to <code>goHome</code> so the drone returns home automatically.
-      </p>
-      <button class="btn-fix btn-fix--accent" id="${escHtml(faBtnId)}">
-        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-          <path d="M8 14V8M5 11l3-3 3 3"/><path d="M2 14h12"/>
-          <circle cx="8" cy="4" r="1.5" fill="currentColor" stroke="none"/>
-        </svg>
-        Fix Finish Action &amp; Download
-      </button>
-    </div>` : '';
-
-  const heightEditHtml = `
-    <div class="fix-section fix-section--height">
-      <p class="fix-description">
-        <strong>Edit flight height</strong> &nbsp;—&nbsp;
-        Overwrites all <code>executeHeight</code> and <code>globalHeight</code> values in the KMZ.
-      </p>
-      <div class="height-edit-controls">
-        <input type="number" class="height-input" id="${escHtml(hInputId)}"
-               value="${defaultH}" min="1" max="500" step="0.5">
-        <span class="height-unit">m AGL</span>
-        <button class="btn-fix btn-fix--accent" id="${escHtml(hBtnId)}">
-          <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M8 2v8M4 7l4 4 4-4M2 13h12"/>
-          </svg>
-          Set Height &amp; Download
-        </button>
-      </div>
     </div>`;
-
-  const applyAllHtml = (bugDetected && finishActionBad) ? `
-    <div class="fix-section fix-section--all">
-      <p class="fix-description">
-        <strong>2 issues detected</strong> &nbsp;—&nbsp;
-        Fix both the speed bug and the finish action in one download.
-      </p>
-      <button class="btn-fix" id="${escHtml(allBtnId)}">
-        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-          <path d="M8 2v8M4 7l4 4 4-4M2 13h12"/>
-        </svg>
-        Fix All &amp; Download
-      </button>
-    </div>` : '';
 
   document.querySelector(`#card-${id} .card-body`).innerHTML = `
     ${renderStats(stats)}
@@ -647,10 +627,7 @@ async function processFile(file) {
       <p class="findings-label">Diagnostics</p>
       ${renderFindings(findings)}
     </div>
-    ${applyAllHtml}
-    ${speedFixHtml}
-    ${faFixHtml}
-    ${heightEditHtml}`;
+    ${fixPanelHtml}`;
 
   // 6. Update status badge
   const statusEl   = document.querySelector(`#card-${id} .card-status`);
@@ -667,91 +644,66 @@ async function processFile(file) {
   // 7. Init map (deferred so the DOM has rendered)
   setTimeout(() => initMap(mapDivId, marks), 0);
 
-  // 8a. Wire up apply-all button (shown when both speed bug + bad finish action detected)
-  if (bugDetected && finishActionBad) {
-    document.getElementById(allBtnId).addEventListener('click', async () => {
-      const btn = document.getElementById(allBtnId);
-      btn.disabled  = true;
-      btn.innerHTML = 'Generating…';
-      try {
-        let { fixedTpl, fixedWpl } = applySpeedFix(templateKml, waylinesWpml, modeSpeed);
-        const fa = applyFinishActionFix(fixedTpl, fixedWpl);
-        fixedTpl = fa.fixedTpl; fixedWpl = fa.fixedWpl;
-        await downloadFixedKmz(zip, file, fixedTpl, fixedWpl, 'all-fixed');
-        btn.innerHTML = '✓ Downloaded';
-        btn.classList.add('btn-done');
-      } catch (e) {
-        btn.disabled  = false;
-        btn.innerHTML = 'Fix All &amp; Download';
-        showFixError(btn.closest('.fix-section'), e.message);
-      }
-    });
-  }
-
-  // 8b. Wire up speed fix button
-  if (bugDetected) {
-    document.getElementById(fixBtnId).addEventListener('click', async () => {
-      const btn = document.getElementById(fixBtnId);
-      btn.disabled  = true;
-      btn.innerHTML = 'Generating…';
-      try {
-        const { fixedTpl, fixedWpl } = applySpeedFix(templateKml, waylinesWpml, modeSpeed);
-        await downloadFixedKmz(zip, file, fixedTpl, fixedWpl, 'speed-fixed');
-        btn.innerHTML = '✓ Downloaded';
-        btn.classList.add('btn-done');
-      } catch (e) {
-        btn.disabled  = false;
-        btn.innerHTML = 'Fix Speed &amp; Download';
-        showFixError(btn.closest('.fix-section'), e.message);
-      }
-    });
-  }
-
-  // 8c. Wire up finish action fix button
-  if (finishActionBad) {
-    document.getElementById(faBtnId).addEventListener('click', async () => {
-      const btn = document.getElementById(faBtnId);
-      btn.disabled  = true;
-      btn.innerHTML = 'Generating…';
-      try {
-        const { fixedTpl, fixedWpl } = applyFinishActionFix(templateKml, waylinesWpml);
-        await downloadFixedKmz(zip, file, fixedTpl, fixedWpl, 'rth-fixed');
-        btn.innerHTML = '✓ Downloaded';
-        btn.classList.add('btn-done');
-      } catch (e) {
-        btn.disabled  = false;
-        btn.innerHTML = 'Fix Finish Action &amp; Download';
-        showFixError(btn.closest('.fix-section'), e.message);
-      }
-    });
-  }
-
-  // 8d. Wire up height edit button
-  document.getElementById(hBtnId).addEventListener('click', async () => {
-    const btn   = document.getElementById(hBtnId);
+  // 8. Checkbox + single download button
+  document.getElementById(hCheckId).addEventListener('change', e => {
     const input = document.getElementById(hInputId);
-    const newH  = parseFloat(input.value);
-    if (!newH || newH < 1 || newH > 500) {
-      input.style.borderColor = 'var(--err)';
+    input.disabled = !e.target.checked;
+    if (e.target.checked) input.focus();
+  });
+
+  document.getElementById(dlBtnId).addEventListener('click', async () => {
+    const speedChecked = bugDetected && document.getElementById(speedCheckId)?.checked;
+    const faChecked    = finishActionBad && document.getElementById(faCheckId)?.checked;
+    const hChecked     = document.getElementById(hCheckId).checked;
+
+    if (!speedChecked && !faChecked && !hChecked) {
+      showFixError(document.getElementById(dlBtnId).closest('.fix-panel'), 'Select at least one fix to apply.');
       return;
     }
-    input.style.borderColor = '';
-    btn.disabled  = true;
-    btn.innerHTML = 'Generating…';
+
+    const btn      = document.getElementById(dlBtnId);
+    const origHtml = btn.innerHTML;
+    btn.disabled   = true;
+    btn.innerHTML  = 'Generating…';
+
     try {
-      const { fixedTpl, fixedWpl } = applyHeightEdit(templateKml, waylinesWpml, newH);
-      await downloadFixedKmz(zip, file, fixedTpl, fixedWpl, `height-${newH}m`);
+      let fixedTpl = templateKml;
+      let fixedWpl = waylinesWpml;
+      const parts  = [];
+
+      if (speedChecked) {
+        ({ fixedTpl, fixedWpl } = applySpeedFix(fixedTpl, fixedWpl, modeSpeed));
+        parts.push('speed');
+      }
+      if (faChecked) {
+        ({ fixedTpl, fixedWpl } = applyFinishActionFix(fixedTpl, fixedWpl));
+        parts.push('rth');
+      }
+      if (hChecked) {
+        const newH = parseFloat(document.getElementById(hInputId).value);
+        if (!newH || newH < 1 || newH > 500) {
+          document.getElementById(hInputId).style.borderColor = 'var(--err)';
+          btn.disabled  = false;
+          btn.innerHTML = origHtml;
+          return;
+        }
+        document.getElementById(hInputId).style.borderColor = '';
+        ({ fixedTpl, fixedWpl } = applyHeightEdit(fixedTpl, fixedWpl, newH));
+        parts.push(`h${newH}m`);
+      }
+
+      await downloadFixedKmz(zip, file, fixedTpl, fixedWpl, parts.join('-') + '-fixed');
       btn.innerHTML = '✓ Downloaded';
       btn.classList.add('btn-done');
       setTimeout(() => {
         btn.disabled  = false;
-        btn.innerHTML = 'Set Height &amp; Download';
+        btn.innerHTML = origHtml;
         btn.classList.remove('btn-done');
       }, 2500);
     } catch (e) {
       btn.disabled  = false;
-      btn.innerHTML = 'Set Height &amp; Download';
-      showFixError(btn.closest('.fix-section'), e.message);
+      btn.innerHTML = origHtml;
+      showFixError(btn.closest('.fix-panel'), e.message);
     }
   });
 }
